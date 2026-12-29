@@ -187,8 +187,8 @@ enum FFmpegMedia {
     private static func commandLine(_ arguments: [String]) -> String {
         arguments.map { argument in
             "\"" + argument
-                .replacingOccurrences(of: "\\\\", with: "\\\\\\\\")
-                .replacingOccurrences(of: "\"", with: "\\\\"") + "\""
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"") + "\""
         }.joined(separator: " ")
     }
 
