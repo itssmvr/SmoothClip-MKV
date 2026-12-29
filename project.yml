@@ -5,6 +5,8 @@ packages:
   VLCKitSPM:
     url: https://github.com/tylerjonesio/vlckit-spm
     from: 3.6.0
+  FFmpegKitNext:
+    path: ffmpeg-kit-next/prebuilt/bundle-apple-xcframework-ios-12.1
 targets:
   SmoothClip:
     type: application
@@ -13,6 +15,8 @@ targets:
     dependencies:
       - package: VLCKitSPM
         product: VLCKitSPM
+      - package: FFmpegKitNext
+        product: ffmpeg-kit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.smoothclip
