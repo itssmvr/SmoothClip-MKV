@@ -43,6 +43,7 @@ struct Movie: Transferable {
 struct ContentView: View {
     @State private var item: PhotosPickerItem?
     @State private var input: URL?
+    @State private var audioSource: URL?
     @State private var output: URL?
     @State private var player = AVPlayer()
     @State private var fps = 60
@@ -205,18 +206,31 @@ struct ContentView: View {
 
     func open(_ url: URL) {
         Task {
-            clean(input); clean(output); input = nil; output = nil; smooth = false; message = ""
+            clean(input); clean(audioSource); clean(output)
+            input = nil; audioSource = nil; output = nil; smooth = false; message = ""
+            var preparedURL: URL?
             do {
-                let asset = AVURLAsset(url: url)
-                guard let track = try await asset.loadTracks(withMediaType: .video).first else { return }
+                if url.pathExtension.lowercased() == "mkv" {
+                    message = "Preparing MKV for 60 fps conversion..."
+                }
+                let prepared = try await FFmpegMedia.prepareVideoForConversion(url)
+                preparedURL = prepared
+                let asset = AVURLAsset(url: prepared)
+                guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+                    throw Failure("No video track found in this file.")
+                }
                 let (natural, turn, rate) = try await track.load(.naturalSize, .preferredTransform, .nominalFrameRate)
                 let shown = natural.applying(turn)
                 size = CGSize(width: abs(shown.width), height: abs(shown.height))
                 sourceFPS = Double(rate)
                 length = try await asset.load(.duration).seconds
-                from = 0; to = length; input = url
-                show(url)
-            } catch { message = error.localizedDescription }
+                from = 0; to = length; input = prepared; audioSource = url
+                show(prepared); message = ""
+            } catch {
+                if let preparedURL, preparedURL != url { clean(preparedURL) }
+                clean(url)
+                message = error.localizedDescription
+            }
         }
     }
 
@@ -228,9 +242,10 @@ struct ContentView: View {
         UIApplication.shared.isIdleTimerDisabled = true
         let start = from, end = to, speed = slow, rate = fps
         let side = maxSide, best = high, breaks = cool
+        let originalAudio = audioSource ?? input
         task = Task {
             do {
-                let result = try await Resumable.run(input, fps: rate, slow: speed, maxSide: side, high: best, cool: breaks, trim: start...end,
+                let result = try await Resumable.run(input, audioSource: originalAudio, fps: rate, slow: speed, maxSide: side, high: best, cool: breaks, trim: start...end,
                     progress: { value in Task { @MainActor in progress = value } },
                     hot: { value in Task { @MainActor in hot = value } })
                 usedFrom = start; usedSlow = speed
