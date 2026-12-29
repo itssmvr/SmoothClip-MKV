@@ -3,7 +3,7 @@ import UIKit
 
 // Video ko chhote tukdon me convert karta hai, taki call/minimize ke baad wahi se jaari rahe
 @MainActor enum Resumable {
-    static func run(_ url: URL, fps: Int, slow: Int, maxSide: Int, high: Bool, cool: Bool, trim: ClosedRange<Double>,
+    static func run(_ url: URL, audioSource: URL, fps: Int, slow: Int, maxSide: Int, high: Bool, cool: Bool, trim: ClosedRange<Double>,
                     progress: @escaping (Double) -> Void, hot: @escaping (Bool) -> Void) async throws -> URL {
         var parts: [URL] = []
         defer { parts.forEach { try? FileManager.default.removeItem(at: $0) } }
@@ -34,10 +34,10 @@ import UIKit
             from = to
         }
         while UIApplication.shared.applicationState == .background { try await Task.sleep(for: .seconds(1)) }
-        return try await join(parts, source: url, slow: slow, trim: trim)
+        return try await join(parts, audioSource: audioSource, slow: slow, trim: trim)
     }
 
-    static func join(_ parts: [URL], source: URL, slow: Int, trim: ClosedRange<Double>) async throws -> URL {
+    static func join(_ parts: [URL], audioSource: URL, slow: Int, trim: ClosedRange<Double>) async throws -> URL {
         let mix = AVMutableComposition()
         guard let video = mix.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw Failure("Could not join video") }
@@ -50,18 +50,24 @@ import UIKit
             video.preferredTransform = turn
             cursor = cursor + range.duration
         }
-        let original = AVURLAsset(url: source)
-        if slow == 1, let audio = try await original.loadTracks(withMediaType: .audio).first,
-           let track = mix.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-            let wanted = CMTimeRange(start: CMTime(seconds: trim.lowerBound, preferredTimescale: 600),
-                                     duration: cursor)
-            let part = try await audio.load(.timeRange).intersection(wanted)
-            try track.insertTimeRange(part, of: audio, at: .zero)
+
+        let silent = URL.temporaryDirectory.appending(path: UUID().uuidString + ".mp4")
+        do {
+            guard let export = AVAssetExportSession(asset: mix, presetName: AVAssetExportPresetPassthrough)
+            else { throw Failure("Could not join video") }
+            try await export.export(to: silent, as: .mp4)
+            let final = try await FFmpegMedia.muxAudio(
+                video: silent,
+                source: audioSource,
+                trimStart: trim.lowerBound,
+                duration: cursor.seconds,
+                includeAudio: slow == 1
+            )
+            try? FileManager.default.removeItem(at: silent)
+            return final
+        } catch {
+            try? FileManager.default.removeItem(at: silent)
+            throw error
         }
-        let output = URL.temporaryDirectory.appending(path: UUID().uuidString + ".mov")
-        guard let export = AVAssetExportSession(asset: mix, presetName: AVAssetExportPresetPassthrough)
-        else { throw Failure("Could not join video") }
-        try await export.export(to: output, as: .mov)
-        return output
     }
 }
