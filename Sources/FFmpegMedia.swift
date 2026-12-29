@@ -228,6 +228,6 @@ enum FFmpegMedia {
     }
 
     private static func seconds(_ value: Double) -> String {
-        String(format: "%.6f", max(0, value))
+        String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), max(0, value))
     }
 }
