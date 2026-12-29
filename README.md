@@ -28,7 +28,7 @@ Each audio stream is inspected separately:
 | TrueHD | Encode that track to AAC |
 | Other audio codecs | Encode that track to AAC for compatibility |
 
-The export is checked with FFprobe to confirm that the audio-track count and expected output codecs are present.
+The export is checked with FFprobe to confirm that the audio-track count and expected output codecs are present. This track-preservation policy applies to normal-speed smoothing; the app's existing 2x/4x slow-motion mode continues to omit audio rather than silently changing its playback speed.
 
 ## Build
 
