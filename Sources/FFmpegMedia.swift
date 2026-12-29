@@ -167,19 +167,29 @@ enum FFmpegMedia {
     }
 
     private static func runFFmpeg(_ arguments: [String]) async -> FFmpegSession? {
-        await withCheckedContinuation { continuation in
-            FFmpegKit.executeWithArgumentsAsync(arguments, withCompleteCallback: { session in
+        let command = commandLine(arguments)
+        return await withCheckedContinuation { continuation in
+            FFmpegKit.executeAsync(command, withCompleteCallback: { session in
                 continuation.resume(returning: session)
             })
         }
     }
 
     private static func runFFprobe(_ arguments: [String]) async -> FFprobeSession? {
-        await withCheckedContinuation { continuation in
-            FFprobeKit.executeWithArgumentsAsync(arguments, withCompleteCallback: { session in
+        let command = commandLine(arguments)
+        return await withCheckedContinuation { continuation in
+            FFprobeKit.executeAsync(command, withCompleteCallback: { session in
                 continuation.resume(returning: session)
             })
         }
+    }
+
+    private static func commandLine(_ arguments: [String]) -> String {
+        arguments.map { argument in
+            "\"" + argument
+                .replacingOccurrences(of: "\\\\", with: "\\\\\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\\"") + "\""
+        }.joined(separator: " ")
     }
 
     private static func succeeded(_ session: FFmpegSession?) -> Bool {
