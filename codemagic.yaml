@@ -1,12 +1,78 @@
 workflows:
   ios:
-    name: Build IPA
+    name: Build SmoothClip MKV IPA
     instance_type: mac_mini_m2
+    max_build_duration: 120
     environment:
       xcode: latest
     scripts:
-      - brew install xcodegen && xcodegen
-      - xcodebuild -project SmoothClip.xcodeproj -scheme SmoothClip -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-      - mkdir Payload && cp -R build/Build/Products/Release-iphoneos/SmoothClip.app Payload/ && zip -qr SmoothClip.ipa Payload
+      - name: Install Nix
+        script: |
+          set -euo pipefail
+          curl -fsSL https://install.determinate.systems/nix | sh -s -- install --no-confirm
+          if [ -f /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh ]; then
+            source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+          fi
+          export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+          command -v nix
+          nix --version
+
+      - name: Build FFmpegKitNext iOS package
+        script: |
+          set -euo pipefail
+          if [ -f /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh ]; then
+            source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+          fi
+          export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+          echo "=== Xcode ==="
+          xcodebuild -version
+          echo "=== Nix ==="
+          nix --version
+
+          git clone --depth 1 --branch v9.0.2 https://github.com/arthenica/ffmpeg-kit-next.git
+          cd ffmpeg-kit-next
+
+          echo "=== Build FFmpegKitNext XCFrameworks and Swift package ==="
+          if ! ./nix-ios.sh -p xcode26 -x --spm 2>&1 | tee ../ffmpegkitnext-build.log; then
+            echo "=== FFmpegKitNext build.log (last 300 lines) ==="
+            if [ -f build.log ]; then tail -n 300 build.log; else echo "build.log was not created"; fi
+            exit 1
+          fi
+
+          PACKAGE_DIR="prebuilt/bundle-apple-xcframework-ios-12.1"
+          test -f "$PACKAGE_DIR/Package.swift"
+          grep -q 'name: "ffmpeg-kit"' "$PACKAGE_DIR/Package.swift"
+          echo "=== Generated XCFrameworks ==="
+          find "$PACKAGE_DIR" -maxdepth 1 -name "*.xcframework" -print
+          test -n "$(find "$PACKAGE_DIR" -maxdepth 1 -name "*.xcframework" -print -quit)"
+
+      - name: Generate Xcode project
+        script: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen
+          test -d SmoothClip.xcodeproj
+
+      - name: Resolve Swift packages
+        script: |
+          set -euo pipefail
+          xcodebuild -resolvePackageDependencies -project SmoothClip.xcodeproj -scheme SmoothClip
+
+      - name: Build iOS app
+        script: |
+          set -euo pipefail
+          xcodebuild -project SmoothClip.xcodeproj -scheme SmoothClip -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package IPA
+        script: |
+          set -euo pipefail
+          mkdir -p Payload
+          test -d build/Build/Products/Release-iphoneos/SmoothClip.app
+          cp -R build/Build/Products/Release-iphoneos/SmoothClip.app Payload/
+          zip -qr SmoothClip.ipa Payload
+          test -s SmoothClip.ipa
+
     artifacts:
       - SmoothClip.ipa
+      - ffmpegkitnext-build.log
+      - ffmpeg-kit-next/build.log
