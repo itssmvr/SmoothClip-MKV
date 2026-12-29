@@ -96,7 +96,7 @@ struct ContentView: View {
         .controlSize(.large)
         .onChange(of: item) { load() }
         .onChange(of: smooth) { compare() }
-        .fileImporter(isPresented: $files, allowedContentTypes: [.movie]) { result in
+        .fileImporter(isPresented: $files, allowedContentTypes: [.item]) { result in
             guard case .success(let url) = result else { return }
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
